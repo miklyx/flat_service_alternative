@@ -8,11 +8,14 @@ from telegram_service_extra_bot import (
     unsubscribe_from_extra_channel,
 )
 from fastapi_utils.tasks import repeat_every
+import logging
+import os
 
 
 from typing import Annotated
 
-app = FastAPI()
+app = FastAPI(root_path=os.environ.get("ROOT_PATH", ""))
+logger = logging.getLogger(__name__)
 
 
 class Flat(BaseModel):
@@ -65,7 +68,7 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-@repeat_every(seconds=60 * 15)
+@repeat_every(seconds=60 * 15, logger=logger)
 async def refresh_flats_15min():
     await refresh_flats()
 
@@ -79,9 +82,8 @@ async def root():
     return "Refresh service"
 
 
-@app.head("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health_check():
-    await refresh_flats()
     return "OK"
 
 

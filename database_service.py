@@ -7,6 +7,7 @@ load_dotenv()
 
 REDIS_PWD = os.environ.get("REDIS_PWD")
 REDIS_HOST = os.environ.get("REDIS_HOST")
+REDIS_PORT = int(os.environ.get("REDIS_PORT", "19093"))
 CHANNEL_USERNAME = os.environ.get("PY_CHANNEL_USERNAME")
 EXTRA_CHANNEL_USERNAME = os.environ.get("PY_CHANNEL_USERNAME_EXTRA")
 
@@ -25,13 +26,12 @@ async def insert_into_redis_sorted(redis, sorted_set_key, flat, max_count=40):
 
 
 async def init_redis():
-    redis_connection = redis.Redis(host=REDIS_HOST, port=19093, password=REDIS_PWD)
+    redis_connection = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, password=REDIS_PWD)
     return redis_connection
 
 
 async def get_from_redis(redis, sorted_set_key, count=-1):
-    if count:
-        index = count - 1
+    index = count - 1 if count > 0 else -1
     res = redis.zrange(sorted_set_key, 0, index)
     data = [json.loads(x.decode("utf-8")) for x in res]
     return data

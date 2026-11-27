@@ -5,6 +5,7 @@ from telegram_client import telegram_client
 from telethon import events
 from database_service import insert_into_redis_sorted, init_redis
 import json
+import logging
 
 load_dotenv()
 
@@ -12,6 +13,7 @@ CHANNEL_USERNAME = os.environ.get("PY_CHANNEL_USERNAME")
 EXTRA_CHANNEL_USERNAME = os.environ.get("PY_CHANNEL_USERNAME_EXTRA")
 
 event_handlers = {}
+logger = logging.getLogger(__name__)
 
 
 def parse_main_bot(str):
@@ -37,42 +39,32 @@ def parse_extra_bot(str):
     return [about, price, size, address, url]
 
 
-async def read_channel(client, last_message_id, channel_name, lock, count=40):
-    try:
-        async with lock:
-            print("getting messages")
-            entity = await client.get_entity(channel_name)
-            messages = await client.get_messages(entity, limit=count)
-            print("checking new")
-            new_messages = [
-                message for message in messages if message.id > last_message_id
-            ]
-            if new_messages:
-                last_message_id = new_messages[0].id
-                flats = []
-                for message in new_messages:
-                    if channel_name == "berlin_apartment_bot":
-                        #print("old bot")
-                        str = message.raw_text
-                        parsed = parse_main_bot(str)
-                    else:
-                        str = message.raw_text
-                        parsed = parse_extra_bot(str)
-                        print("new bot")
-                    flat = {
-                        "message_id": message.id,
-                        "url": parsed[4],
-                        "about": parsed[0],
-                        "price": parsed[1],
-                        "size": parsed[2],
-                        "address": parsed[3],
-                        "channel_name": channel_name,
-                        "added_dttm": message.date.strftime("%d/%m/%Y, %H:%M:%S"),
-                    }
-                    flats.append(flat)
-                return flats
-    except Exception as e:
-        print(f"Error reading channel: {e}")
+async def read_channel(client, last_message_id, channel_name):
+    entity = await client.get_entity(channel_name)
+    messages = await client.get_messages(entity, min_id=last_message_id, limit=None)
+    flats = []
+    latest_id = last_message_id
+    for message in messages:
+        latest_id = max(latest_id, message.id)
+        try:
+            if channel_name == "berlin_apartment_bot":
+                parsed = parse_main_bot(message.raw_text)
+            else:
+                parsed = parse_extra_bot(message.raw_text)
+        except (AttributeError, IndexError, TypeError):
+            logger.warning("Skipping unrecognized Telegram message %s", message.id)
+            continue
+        flats.append({
+            "message_id": message.id,
+            "url": parsed[4],
+            "about": parsed[0],
+            "price": parsed[1],
+            "size": parsed[2],
+            "address": parsed[3],
+            "channel_name": channel_name,
+            "added_dttm": message.date.strftime("%d/%m/%Y, %H:%M:%S"),
+        })
+    return flats, latest_id
 
 
 async def subscribe_to_channel():

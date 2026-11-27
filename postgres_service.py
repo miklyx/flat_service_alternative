@@ -39,17 +39,13 @@ async def insert_into_postgres(db_connection, flat):
 
 async def init_pg():
     db_connection = await asyncpg.connect(DATABASE_URL)
-
     try:
-        print("creating tables")
-        #await create_table_messages24(db_connection)
-        #await create_table_last24(db_connection)
-        print("populating tables")
-        #await init_last_message(db_connection, CHANNEL_USERNAME)
-        #await init_last_message(db_connection, EXTRA_CHANNEL_USERNAME)
+        await create_table_messages24(db_connection)
+        await create_table_last24(db_connection)
         return db_connection
-    except Exception as e:
-        print(f"Error: {e}")
+    except Exception:
+        await db_connection.close()
+        raise
 
 
 async def create_table_messages24(connection):
@@ -69,7 +65,8 @@ async def create_table_messages24(connection):
       "to" text NULL,
       images text NULL,
       total_price text NULL,
-      added_dttm text NULL
+      added_dttm text NULL,
+      UNIQUE (crawler, id)
     );
     """
     await connection.execute(query)
@@ -80,7 +77,7 @@ async def create_table_last24(connection):
     CREATE TABLE IF NOT EXISTS last_message24 (
         id serial PRIMARY KEY,
         message_id bigint,
-        channel text
+        channel text UNIQUE NOT NULL
     );
     """
     await connection.execute(query)
@@ -121,7 +118,8 @@ async def insert_message(
       total_price,
       added_dttm
     ) VALUES (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14);
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+    ON CONFLICT (crawler, id) DO NOTHING;
     """
     try: 
         await connection.execute(
@@ -137,7 +135,21 @@ async def get_last_message_id(connection, channel):
     query = "SELECT max(message_id) FROM last_message24 where channel=$1;"
     result = await connection.fetchval(query, channel)
     # result = await connection.execute(query, channel)
-    return result if result is not None else 0
+    return result
+
+
+async def get_recent_flats(connection, count):
+    rows = await connection.fetch(
+        """
+        SELECT id AS message_id, url, title AS about, price, size, address,
+               crawler AS channel_name, added_dttm
+        FROM messages24
+        ORDER BY id DESC
+        LIMIT $1
+        """,
+        count,
+    )
+    return [dict(row) for row in rows]
 
 
 async def update_last_message_id(connection, message_id, channel):
@@ -150,11 +162,12 @@ async def update_last_message_id(connection, message_id, channel):
     await connection.execute(query, message_id, channel)
 
 
-async def init_last_message(connection, channel):
+async def init_last_message(connection, channel, message_id):
     query = """
       INSERT INTO last_message24
       (message_id, channel)
-      VALUES 
-      (1, $1)
+      VALUES
+      ($2, $1)
+      ON CONFLICT (channel) DO NOTHING
     """
-    await connection.execute(query, channel)
+    await connection.execute(query, channel, message_id)

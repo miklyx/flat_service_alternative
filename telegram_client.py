@@ -1,8 +1,7 @@
 import os
 from dotenv import load_dotenv
 
-from telethon import TelegramClient, functions, types
-from telethon.errors import SessionPasswordNeededError
+from telethon import TelegramClient
 from telethon.sessions import StringSession
 
 load_dotenv()
@@ -14,14 +13,12 @@ PY_SESSION = os.environ.get("PY_SESSION")
 
 
 async def telegram_client():
-    client = TelegramClient(StringSession(PY_SESSION), API_ID, API_HASH)
+    client = TelegramClient(StringSession(PY_SESSION), int(API_ID), API_HASH)
     try:
-        await client.start()
+        await client.connect()
+        if not await client.is_user_authorized():
+            raise RuntimeError("Telegram session is not authorized")
         return client
-    except SessionPasswordNeededError:
-        code = input(
-            "Please enter the two-factor authentication code from your Telegram app: "
-        )
-        await client(functions.auth.CheckPasswordRequest(code=code))
-    except Exception as e:
-        print(f"Error: {e}")
+    except Exception:
+        await client.disconnect()
+        raise
