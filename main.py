@@ -15,7 +15,7 @@ import os
 from typing import Annotated
 
 app = FastAPI(root_path=os.environ.get("ROOT_PATH", ""))
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 
 
 class Flat(BaseModel):

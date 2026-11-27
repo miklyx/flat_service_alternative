@@ -21,7 +21,7 @@ from postgres_service import (
 load_dotenv()
 
 CHANNEL_USERNAME = os.environ.get("PY_CHANNEL_USERNAME")
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 _refresh_lock = asyncio.Lock()
 
 
